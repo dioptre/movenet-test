@@ -112,7 +112,8 @@ async function setupCamera() {
 async function setupPoseDetector() {
     const model = poseDetection.SupportedModels.MoveNet;
     const detectorConfig = {
-        modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING
+        modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING,
+        modelUrl: 'models/movenet/model.json'
     };
 
     detector = await poseDetection.createDetector(model, detectorConfig);

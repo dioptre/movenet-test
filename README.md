@@ -1,29 +1,33 @@
-# YOLO Pose + Fluid Simulation Interactive Art
+# MoveNet Pose + Fluid Simulation + 3D Character
 
-An interactive art piece that combines YOLO v11 pose detection with WebGL fluid simulation using gpu-io. Your body movements control a beautiful, flowing fluid visualization in real-time.
+An interactive art piece that combines MoveNet pose detection with WebGL fluid simulation using gpu-io and a rigged 3D skeleton. Your body movements control a beautiful, flowing fluid visualization with a 3D character overlay, all running directly in your browser.
 
 ## Features
 
-- **Real-time Pose Detection**: Uses YOLO v11 (CPU mode) to detect body keypoints from your webcam
+- **Real-time Pose Detection**: Uses MoveNet Lightning (TensorFlow.js) running directly in browser
 - **Fluid Simulation**: GPU-accelerated Navier-Stokes fluid simulation using gpu-io
+- **3D Character**: Rigged skeleton model rendered with Three.js on top of fluid sim
 - **Multi-Point Interaction**: All 17 body keypoints influence the fluid with configurable strengths
 - **Configurable Forces**: Different force strengths for hands/arms vs body keypoints
 - **Beautiful Visuals**: Particle-based rendering with trails and customizable parameters
-- **WebSocket Streaming**: Low-latency pose data streaming from backend to frontend
+- **Fast & Responsive**: 20-30+ FPS on modern hardware, browser-only (no server needed)
 
 ## Architecture
 
 ```
-Backend (Python)
-├── YOLO v11 Pose Detection (CPU)
-├── OpenCV Video Capture
-└── WebSocket Server (streams pose data)
-
-Frontend (JavaScript + WebGL)
-├── gpu-io Fluid Simulation
-├── WebSocket Client
+Browser (JavaScript + WebGL)
+├── Webcam Access (WebRTC)
+├── MoveNet Lightning (TensorFlow.js)
+│   └── 17 body keypoints per frame
+├── GPU-IO Fluid Simulation (Navier-Stokes)
+│   └── Particle rendering with trails
+├── Three.js 3D Rendering
+│   └── Rigged skeleton model (GLB)
 └── Real-time Pose → Fluid Mapping
+    └── Force application per keypoint
 ```
+
+**No backend server required!** Everything runs locally in your browser.
 
 ## Project Structure
 
@@ -249,24 +253,32 @@ Resets the simulation and clears all particle trails.
 
 ## Future Enhancements
 
+- [ ] **Multi-Person Support** - Switch MoveNet from `SINGLEPOSE_LIGHTNING` to `MULTIPOSE_LIGHTNING` to detect multiple people simultaneously. Each person's keypoints will contribute forces to the fluid. Changes needed in `app-fluid-3d.js`:
+  - Update model type in `setupPoseDetector()`
+  - Loop through all poses instead of just `poses[0]`
+  - Optional: color-code forces by person
 - [ ] Color-coded forces by keypoint type
-- [ ] Multi-person support with different colors
 - [ ] Recording/playback of interactions
 - [ ] Gesture recognition for special effects
 - [ ] Customizable color palettes
 - [ ] Touch interaction alongside pose detection
 - [ ] Performance optimizations for mobile devices
+- [ ] Inverse kinematics for 3D skeleton animation
 
 ## Credits
 
-- **YOLO v11**: [Ultralytics](https://github.com/ultralytics/ultralytics)
+- **MoveNet**: [Google MediaPipe](https://google.github.io/mediapipe/solutions/pose)
+- **TensorFlow.js**: [TensorFlow.js](https://www.tensorflow.org/js)
+- **Three.js**: [Three.js](https://threejs.org/)
 - **gpu-io**: [Amanda Ghassaei](https://github.com/amandaghassaei/gpu-io)
 - **Fluid Simulation**: Based on Navier-Stokes implementation from gpu-io examples
 
 ## License
 
 This project combines multiple open-source components. Please refer to individual component licenses:
-- YOLO v11: AGPL-3.0
+- MoveNet: Apache 2.0
+- TensorFlow.js: Apache 2.0
+- Three.js: MIT
 - gpu-io: MIT
 
 ## Development
@@ -278,9 +290,11 @@ This project combines multiple open-source components. Please refer to individua
 - Configurable and extensible
 
 ### Technical Stack
-- Backend: Python 3.8+, Ultralytics YOLO, OpenCV, WebSockets
-- Frontend: Vanilla JavaScript, WebGL 2.0, gpu-io
-- Communication: WebSocket (JSON)
+- Frontend: Vanilla JavaScript, WebGL 2.0
+- Pose Detection: TensorFlow.js + MoveNet Lightning
+- 3D Rendering: Three.js
+- Fluid Simulation: gpu-io (Navier-Stokes)
+- No backend server required (browser-only)
 
 ---
 

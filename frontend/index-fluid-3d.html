@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Fluid + 3D Character Pose</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta charset="utf-8"/>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #mainContainer {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        #gpuCanvas {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #threeDCanvas {
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+        }
+
+        #poseCanvas {
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        video {
+            display: none;
+        }
+
+        #controls {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            max-width: 320px;
+            z-index: 1000;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        #controls h2 {
+            margin: 0 0 15px 0;
+            font-size: 18px;
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+        }
+
+        #controls h3 {
+            margin: 20px 0 10px 0;
+            font-size: 14px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 13px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .control-group input[type="range"] {
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+        }
+
+        .control-group input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+            border: none;
+        }
+
+        .control-group .value-display {
+            display: inline-block;
+            margin-left: 10px;
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        .control-group select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+            background: white;
+        }
+
+        .status {
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            margin-bottom: 15px;
+        }
+
+        .status.loading {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeeba;
+        }
+
+        .status.ready {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .stats {
+            font-size: 12px;
+            color: #666;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+        }
+
+        .stats div {
+            margin: 5px 0;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
+        input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="mainContainer">
+            <video id="video" playsinline></video>
+            <canvas id="gpuCanvas"></canvas>
+            <canvas id="threeDCanvas"></canvas>
+            <canvas id="poseCanvas"></canvas>
+        </div>
+    </div>
+
+    <div id="controls">
+        <h2>Fluid + 3D Character</h2>
+
+        <div id="status" class="status loading">
+            <div>Status: <span id="statusText">Loading...</span></div>
+        </div>
+
+        <div class="stats">
+            <div>FPS: <span id="fps">0</span></div>
+            <div>Pose: <span id="poseConf">0%</span></div>
+            <div>Keypoints: <span id="keypointCount">0</span></div>
+        </div>
+
+        <h3>Display</h3>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="showPose" checked> Show 2D Skeleton
+            </label>
+        </div>
+
+        <div class="control-group">
+            <label>
+                <input type="checkbox" id="show3D" checked> Show 3D Character
+            </label>
+        </div>
+
+        <h3>Fluid Settings</h3>
+
+        <div class="control-group">
+            <label>
+                Trail Length: <span class="value-display" id="trailLengthValue">15</span>
+            </label>
+            <input type="range" id="trailLength" min="0" max="100" value="15" step="1">
+        </div>
+
+        <div class="control-group">
+            <label>
+                Hand/Wrist Force: <span class="value-display" id="handForceValue">4.0</span>
+            </label>
+            <input type="range" id="handForce" min="0" max="15" value="4.0" step="0.5">
+        </div>
+
+        <div class="control-group">
+            <label>
+                Body Force: <span class="value-display" id="bodyForceValue">0.8</span>
+            </label>
+            <input type="range" id="bodyForce" min="0" max="5" value="0.8" step="0.1">
+        </div>
+
+        <button id="resetButton">Reset</button>
+    </div>
+
+    <!-- Load TensorFlow.js and MoveNet -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection"></script>
+
+    <!-- Load gpu-io library -->
+    <script src="../external/gpu-io/dist/gpu-io.min.js"></script>
+
+    <!-- Load our application as ES6 module -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module" src="app-fluid-3d.js"></script>
+</body>
+</html>
