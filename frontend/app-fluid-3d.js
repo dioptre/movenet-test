@@ -268,9 +268,9 @@ async function init3DScene() {
     const width = window.innerWidth;
     const height = window.innerHeight;
 
-    camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
-    camera.position.set(0, 1.2, 2.5);
-    camera.lookAt(0, 1, 0);
+    camera = new THREE.PerspectiveCamera(25, width / height, 0.1, 1000);
+    camera.position.set(0, 7.0, 160);
+    camera.lookAt(0, 2.0, 0);
 
     renderer = new THREE.WebGLRenderer({ canvas: threeDCanvas, alpha: true, antialias: true });
     renderer.setSize(width, height);
@@ -278,8 +278,9 @@ async function init3DScene() {
     renderer.setClearColor(0x000000, 0);
 
     controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 1, 0);
+    controls.target.set(0, 2.0, 0);
     controls.autoRotate = false;
+    controls.enabled = true;
     controls.update();
 
     // Lighting
@@ -299,9 +300,31 @@ async function init3DScene() {
             'models/skeleton_rig.glb',
             (gltf) => {
                 skeletonModel = gltf.scene;
-                skeletonModel.position.set(0, 0, 0);
+                // Model's origin is at feet - lift it up so we can see it
+                skeletonModel.position.set(0, 1.7, 0);
+                skeletonModel.rotation.set(0, 0, 0);
+                skeletonModel.scale.set(1, 1, 1);
                 scene.add(skeletonModel);
-                console.log('✓ Skeleton loaded!');
+                console.log('✓ Skeleton loaded at height 1.7!');
+
+                // Log skeleton structure to debug
+                console.log('=== Skeleton Structure ===');
+                let boneCount = 0;
+                let meshCount = 0;
+                skeletonModel.traverse((obj) => {
+                    if (obj.isBone) {
+                        boneCount++;
+                        if (boneCount <= 20) {  // Only log first 20
+                            console.log(`Bone: ${obj.name}`);
+                        }
+                    }
+                    if (obj.isSkinnedMesh) {
+                        meshCount++;
+                        console.log(`SkinnedMesh: ${obj.name} (bones: ${obj.skeleton?.bones?.length || 0})`);
+                    }
+                });
+                console.log(`=== Total: ${boneCount} bones, ${meshCount} skinned meshes ===`);
+
                 resolve();
             },
             undefined,
@@ -861,6 +884,116 @@ async function detectPoseLoop() {
 }
 
 /**
+ * Animate skeleton using IK CONTROL bones
+ */
+function animateSkeleton(poses) {
+    if (!skeletonModel || !poses || poses.length === 0) return;
+
+    const pose = poses[0];
+    const keypoints = pose.keypoints;
+    const THRESHOLD = 0.3;
+
+    // Helper to find a bone
+    function getBone(pattern) {
+        let found = null;
+        skeletonModel.traverse((bone) => {
+            if (bone.name.toLowerCase().includes(pattern.toLowerCase())) {
+                found = bone;
+            }
+        });
+        return found;
+    }
+
+    // Helper to convert 2D screen to 3D world position
+    function screenTo3D(keypoint, baseY = 1.7) {
+        if (keypoint.score < THRESHOLD) return null;
+
+        // Map screen coordinates to world space
+        const x = (keypoint.x / video.videoWidth - 0.5) * 2.5;
+        const y = baseY - (keypoint.y / video.videoHeight) * 2;  // Invert Y, scale from skeleton root
+        return { x, y };
+    }
+
+    // Position CONTROL bones (IK targets)
+
+    // Neck/Head
+    const nose = keypoints[0];
+    if (nose.score > THRESHOLD) {
+        const neckBone = getBone('CONTROL_NECK');
+        if (neckBone) {
+            const pos = screenTo3D(nose, 1.7);
+            if (pos) {
+                neckBone.position.set(pos.x, pos.y, 0);
+                neckBone.updateMatrix();
+            }
+        }
+    }
+
+    // Chest
+    const shoulderL = keypoints[5];
+    const shoulderR = keypoints[6];
+    if (shoulderL.score > THRESHOLD && shoulderR.score > THRESHOLD) {
+        const chestBone = getBone('CONTROL_CHEST');
+        if (chestBone) {
+            const avgY = (shoulderL.y + shoulderR.y) / 2;
+            const avgX = (shoulderL.x + shoulderR.x) / 2;
+            const tempKp = { x: avgX, y: avgY, score: 1.0 };
+            const pos = screenTo3D(tempKp, 1.3);
+            if (pos) {
+                chestBone.position.set(pos.x, pos.y, 0);
+                chestBone.updateMatrix();
+            }
+        }
+    }
+
+    // Hips
+    const hipL = keypoints[11];
+    const hipR = keypoints[12];
+    if (hipL.score > THRESHOLD && hipR.score > THRESHOLD) {
+        const hipsBone = getBone('CONTROL_HIPS');
+        if (hipsBone) {
+            const avgY = (hipL.y + hipR.y) / 2;
+            const avgX = (hipL.x + hipR.x) / 2;
+            const tempKp = { x: avgX, y: avgY, score: 1.0 };
+            const pos = screenTo3D(tempKp, 0.8);
+            if (pos) {
+                hipsBone.position.set(pos.x, pos.y, 0);
+                hipsBone.updateMatrix();
+            }
+        }
+    }
+
+    // Right foot
+    const rightAnkle = keypoints[16];
+    if (rightAnkle.score > THRESHOLD) {
+        const footBone = getBone('CONTROL_FOOTR');
+        if (footBone) {
+            const pos = screenTo3D(rightAnkle, 0.0);
+            if (pos) {
+                footBone.position.set(pos.x, pos.y, 0);
+                footBone.updateMatrix();
+            }
+        }
+    }
+
+    // Left foot
+    const leftAnkle = keypoints[15];
+    if (leftAnkle.score > THRESHOLD) {
+        const footBone = getBone('CONTROL_FOOTL');
+        if (footBone) {
+            const pos = screenTo3D(leftAnkle, 0.0);
+            if (pos) {
+                footBone.position.set(pos.x, pos.y, 0);
+                footBone.updateMatrix();
+            }
+        }
+    }
+
+    // Update skeleton
+    skeletonModel.updateMatrixWorld(true);
+}
+
+/**
  * Animation loop for fluid simulation + 3D
  */
 function animate() {
@@ -869,11 +1002,18 @@ function animate() {
     // Redraw pose skeleton every frame
     if (latestPoses) {
         drawPoseSkeleton(latestPoses);
+        // Animate 3D skeleton if enabled
+        if (show3D) {
+            animateSkeleton(latestPoses);
+        }
     }
 
     // Render 3D scene
-    if (show3D && renderer && controls) {
-        controls.update();
+    if (show3D && renderer) {
+        // Update controls for camera interaction
+        if (controls) {
+            controls.update();
+        }
         renderer.render(scene, camera);
     }
 
@@ -978,8 +1118,8 @@ function initControls() {
     if (resetButton) {
         resetButton.addEventListener('click', () => {
             if (camera) {
-                camera.position.set(0, 1.2, 2.5);
-                controls.target.set(0, 1, 0);
+                camera.position.set(0, 7.0, 160);
+                controls.target.set(0, 2.0, 0);
                 controls.update();
             }
             resetSimulation();
